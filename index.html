@@ -1212,7 +1212,9 @@ window.APP_CONFIG = {
     }
     return { f: 1 } // PACK / SET / BOTTLE ... = ราคาต่อแพคอยู่แล้ว
   }
-  const packPrice = (x) => { const r = Math.round(x); return Math.abs(x - r) < 0.05 ? r : r2(x) }
+  // ปัดราคา/แพค: round = ปัดเป็นบาทเต็มตามปกติ (ค่าเริ่มต้น) · up = ปัดขึ้นเป็นบาทเต็ม · none = ไม่ปัด (เก็บสตางค์)
+  let PROUND = (() => { try { return localStorage.getItem('pos_round') || 'round' } catch (e) { return 'round' } })()
+  const packPrice = (x) => { const r = Math.round(x); if (Math.abs(x - r) < 0.05) return r; return PROUND === 'up' ? Math.ceil(x) : PROUND === 'none' ? r2(x) : r }
   // อ่านไฟล์ราคา: ไฟล์ Price List จาก SAP (Item No. / Base Price List / Price "THB x" / Inventory UoM) หรือไฟล์ รหัส·หน่วย·ราคา
   // เอาเฉพาะรหัสที่มีในฐานสินค้า · ราคาต่อกิโล/ต่อชิ้น → คำนวณเป็นราคาต่อแพคตามฐานสินค้า
   function rowsToPrices(rows, pick) {
@@ -1241,7 +1243,7 @@ window.APP_CONFIG = {
       seen.add(c)
       const u = iu >= 0 ? r[iu] : (out.headKg ? 'KG' : ''), f = packFactor(c, u)
       if (!f.f) { out.bad.push({ code: c, p: p, why: f.why }); continue }
-      const x = { code: c, p: packPrice(p * f.f), raw: p, u: u }
+      const x = { code: c, p: packPrice(p * f.f), raw: p, u: u, exact: r2(p * f.f) }
       if (f.kg) { x.k = r2(p); x.kg = f.kg } else if (f.pc) x.pc = f.pc
       out.ok.push(x)
     }
@@ -1265,17 +1267,20 @@ window.APP_CONFIG = {
     const lsel = DRAFT.lists.length > 1 ? '<label class="f">Price List ในไฟล์ (เลือกชุดที่ใช้เป็นราคาหน้าร้าน)</label><select class="in" id="plist">' + DRAFT.lists.map((l) => '<option' + (l === DRAFT.list ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>' : DRAFT.list ? '<p class="small muted" style="margin:10px 0 0">Price List: <b>' + esc(DRAFT.list) + '</b></p>' : ''
     if (DRAFT.err) { box.innerHTML = '<p class="err">' + esc(DRAFT.err) + '</p>'; return }
     if (!DRAFT.ok.length && !DRAFT.bad.length) { box.innerHTML = lsel + '<p class="err">ไม่พบราคาของสินค้าในฐานข้อมูล' + (DRAFT.skip.length ? ' (ข้ามรหัสที่ไม่มีในฐานสินค้า ' + DRAFT.skip.length + ' รายการ)' : '') + '</p>'; return }
+    const nRnd = DRAFT.ok.filter((x) => Math.abs(x.exact - x.p) >= 0.01).length
+    const rsel = '<label class="f">ราคา/แพคที่คำนวณแล้วมีเศษสตางค์</label><select class="in" id="pround"><option value="round"' + (PROUND === 'round' ? ' selected' : '') + '>ปัดเป็นบาทเต็ม (ปัดตามปกติ เช่น 64.4 → 64 · 64.5 → 65)</option><option value="up"' + (PROUND === 'up' ? ' selected' : '') + '>ปัดขึ้นเป็นบาทเต็มเสมอ (64.1 → 65)</option><option value="none"' + (PROUND === 'none' ? ' selected' : '') + '>ไม่ปัด (เก็บสตางค์ เช่น 64.38)</option></select>' +
+      (nRnd ? '<p class="small muted">มี ' + nRnd + ' รหัสที่ราคาคำนวณออกมามีเศษ — ' + (PROUND === 'none' ? 'เก็บเศษไว้ตามที่คำนวณ' : 'ปัดเป็นบาทเต็มแล้ว ดูราคาก่อนปัดได้ในตาราง') + '</p>' : '')
     let nNew = 0, nChg = 0, nSame = 0
     const rows = DRAFT.ok.map((x) => {
       const old = PRICES.map[x.code], st = old == null ? 'new' : old.p === x.p ? 'same' : 'chg'
       if (st === 'new') nNew++; else if (st === 'chg') nChg++; else nSame++
       return { x: x, st: st, old: old }
     }).sort((a, b) => ({ chg: 0, new: 1, same: 2 }[a.st] - { chg: 0, new: 1, same: 2 }[b.st]))
-    box.innerHTML = lsel + '<div class="stats" style="margin-top:12px"><div class="stat"><small>เปลี่ยนราคา</small><b style="color:var(--yellow)">' + nChg + '</b></div><div class="stat"><small>ราคาใหม่</small><b>' + nNew + '</b></div><div class="stat"><small>เท่าเดิม</small><b style="color:var(--muted)">' + nSame + '</b></div><div class="stat"><small>คำนวณจากกิโล / ชิ้น</small><b>' + DRAFT.ok.filter((x) => x.k || x.pc).length + '</b></div></div>' +
+    box.innerHTML = lsel + rsel + '<div class="stats" style="margin-top:12px"><div class="stat"><small>เปลี่ยนราคา</small><b style="color:var(--yellow)">' + nChg + '</b></div><div class="stat"><small>ราคาใหม่</small><b>' + nNew + '</b></div><div class="stat"><small>เท่าเดิม</small><b style="color:var(--muted)">' + nSame + '</b></div><div class="stat"><small>คำนวณจากกิโล / ชิ้น</small><b>' + DRAFT.ok.filter((x) => x.k || x.pc).length + '</b></div></div>' +
       (DRAFT.empty ? '<p class="small muted">มีรหัสในฐานสินค้าแต่ราคาว่างในไฟล์ ' + DRAFT.empty + ' รหัส (คงราคาเดิม)</p>' : '') +
       (DRAFT.skip.length ? '<p class="small muted">ข้าม ' + DRAFT.skip.length + ' รหัสที่ไม่มีในฐานสินค้า: ' + esc(DRAFT.skip.slice(0, 12).map((x) => x.code).join(', ')) + (DRAFT.skip.length > 12 ? ' …' : '') + '</p>' : '') +
       (DRAFT.bad.length ? '<p class="err small">แปลงไม่ได้ ' + DRAFT.bad.length + ' รหัส (ไม่บันทึก): ' + DRAFT.bad.map((x) => esc(x.code + ' — ' + x.why)).join(' · ') + '</p>' : '') +
-      '<div class="tbl-wrap"><table class="t"><thead><tr><th>รหัส</th><th>ชื่อสินค้า</th><th>แพค</th><th>คำนวณจาก</th><th>ราคาเดิม</th><th>ราคาใหม่ / แพค</th></tr></thead><tbody>' + rows.slice(0, 400).map((r) => '<tr class="' + (r.st === 'same' ? '' : r.st) + '"><td class="c">' + esc(r.x.code) + '</td><td>' + esc(nameOf(r.x.code)) + '</td><td class="c">' + esc(packOf(r.x.code)) + '</td><td class="c small">' + (r.x.k ? '฿' + baht(r.x.k) + '/กก. × ' + fq(r.x.kg) + ' กก.' : 'ราคาแพค') + '</td><td class="n">' + (r.old ? baht(r.old.p) : '-') + '</td><td class="n"><b>' + baht(r.x.p) + '</b></td></tr>').join('') + '</tbody></table></div>' +
+      '<div class="tbl-wrap"><table class="t"><thead><tr><th>รหัส</th><th>ชื่อสินค้า</th><th>แพค</th><th>คำนวณจาก</th><th>ราคาเดิม</th><th>ราคาใหม่ / แพค</th></tr></thead><tbody>' + rows.slice(0, 400).map((r) => '<tr class="' + (r.st === 'same' ? '' : r.st) + '"><td class="c">' + esc(r.x.code) + '</td><td>' + esc(nameOf(r.x.code)) + '</td><td class="c">' + esc(packOf(r.x.code)) + '</td><td class="c small">' + (r.x.k ? '฿' + baht(r.x.k) + '/กก. × ' + fq(r.x.kg) + ' กก.' : 'ราคาแพค') + '</td><td class="n">' + (r.old ? baht(r.old.p) : '-') + '</td><td class="n"><b>' + baht(r.x.p) + '</b>' + (Math.abs(r.x.exact - r.x.p) >= 0.01 ? '<br><span class="small muted">ก่อนปัด ' + baht(r.x.exact) + '</span>' : '') + '</td></tr>').join('') + '</tbody></table></div>' +
       '<label class="f"><input type="checkbox" id="prep"> แทนที่ฐานราคาทั้งหมด (รหัสที่ไม่มีในไฟล์จะถูกลบราคา)</label>' +
       '<div class="m-actions"><button type="button" class="btn" data-a="draft-x">ยกเลิก</button><button type="button" class="btn btn-primary" data-a="draft-save"' + (DRAFT.ok.length ? '' : ' disabled') + '>💾 บันทึกราคา ' + DRAFT.ok.length + ' รหัส</button></div>'
   }
@@ -1401,6 +1406,7 @@ window.APP_CONFIG = {
   })
   document.addEventListener('change', async (e) => {
     if (e.target.id === 'plist' && DRAFT) { DRAFT = rowsToPrices(DRAFT.rows, e.target.value); drawDraft(); return }
+    if (e.target.id === 'pround' && DRAFT) { PROUND = e.target.value; try { localStorage.setItem('pos_round', PROUND) } catch (x) { /* */ } DRAFT = rowsToPrices(DRAFT.rows, DRAFT.list); drawDraft(); return }
     if (e.target.id === 'vd') { VIEWDATE = e.target.value || today(); REMOTE_AT = ''; renderBills() }
     if (e.target.id === 'pf' && e.target.files[0]) { try { DRAFT = rowsToPrices(await readFile(e.target.files[0])); drawDraft() } catch (x) { toast(x.message, 'err', 4000) } e.target.value = '' }
   })
