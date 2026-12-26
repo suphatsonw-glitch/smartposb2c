@@ -646,7 +646,7 @@ window.APP_CONFIG = {
   const fq = (n) => (Math.round(Number(n) * 1000) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 })
   const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d } catch (e) { return d } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch (e) { /* เต็ม */ } } }
   const EMP = Number(CFG.EMP_DISCOUNT || 20) // ส่วนลดพนักงาน (%)
-  const K = { session: 'pos_session', prices: 'pos_prices', prods: 'pos_prods', bills: (b) => 'pos_bills_' + b, dev: 'pos_dev', seq: (b, d) => 'pos_seq_' + b + '_' + d }
+  const K = { session: 'pos_session', prices: 'pos_prices', prods: 'pos_prods', bills: (b) => 'pos_bills_' + b, dev: 'pos_dev', seq: (b, d) => 'pos_seq_' + b + '_' + d, cart: (b) => 'pos_cart_' + b }
   const DEV = ls.get(K.dev, null) || (() => { const v = Math.random().toString(36).slice(2, 4).toUpperCase(); ls.set(K.dev, v); return v })()
   let SESSION = (() => { const s = ls.get(K.session, null); return s && s.date === today() && CFG.BRANCHES.some((b) => b.id === s.branchId) ? s : null })()
   const BR = () => CFG.BRANCHES.find((b) => b.id === (SESSION && SESSION.branchId)) || CFG.BRANCHES[0]
@@ -663,6 +663,21 @@ window.APP_CONFIG = {
   let MODE = 'scan'
   let Q = ''
   let VIEWDATE = today()
+  // เก็บบิลที่ยังไม่ชำระไว้ในเครื่อง (ปัดแอปทิ้ง/แบตหมด/รีเฟรช แล้วเปิดใหม่ยังอยู่)
+  const saveCart = () => {
+    if (!SESSION) return
+    if (!CART.length) { try { localStorage.removeItem(K.cart(SESSION.branchId)) } catch (e) { /* ไม่เป็นไร */ } return }
+    ls.set(K.cart(SESSION.branchId), { date: today(), user: SESSION.user, cart: CART, emp: EMPON, disc: DISC, at: Date.now() })
+  }
+  const restoreCart = () => {
+    if (!SESSION) return
+    const c = ls.get(K.cart(SESSION.branchId), null)
+    if (!c || c.date !== today() || !Array.isArray(c.cart) || !c.cart.length) { if (c) saveCartClear(); return }
+    CART = c.cart.filter((x) => x && x.code && Number(x.qty) > 0).map((x) => ({ code: x.code, name: x.name || nameOf(x.code), pack: x.pack || packOf(x.code), qty: r3(Number(x.qty)), price: Number(x.price) || 0 }))
+    EMPON = !!c.emp; DISC = c.disc || null
+    if (CART.length) setTimeout(() => toast('กู้บิลที่ค้างไว้คืนแล้ว ' + CART.length + ' รายการ', null, 3500), 400)
+  }
+  const saveCartClear = () => { try { localStorage.removeItem(K.cart(SESSION.branchId)) } catch (e) { /* ไม่เป็นไร */ } }
   const loadBills = () => { BILLS = ls.get(K.bills(SESSION.branchId), []) || [] }
   const saveBills = () => { const cut = dk(new Date(Date.now() - 45 * 86400000)); BILLS = BILLS.filter((b) => b.date >= cut || !b.synced || b.voidDirty); ls.set(K.bills(SESSION.branchId), BILLS) }
   const priceOf = (c) => (PRICES.map[c] ? PRICES.map[c].p : null)
@@ -843,7 +858,7 @@ window.APP_CONFIG = {
     start()
   }
   function start() {
-    loadBills()
+    loadBills(); restoreCart()
     if (DEMO) { seedDemo(); seedDemoBills() }
     TAB = 'sell'; MODE = 'scan'; REMOTE = {}; render(); pullBase(); pushBills()
     IDB.keys().then((ks) => { const keep = new Set(BILLS.map((b) => b.no)); (ks || []).forEach((k) => { if (!keep.has(k)) IDB.del(k).catch(() => {}) }) }).catch(() => {}) // ลบรูปสลิปของบิลที่เกิน 45 วัน
@@ -897,6 +912,7 @@ window.APP_CONFIG = {
   }
   function redrawCart() {
     const r = $('.sell-right'); if (r) r.innerHTML = cartHtml()
+    saveCart()
     const m = $('.mini-cart'); if (m) m.querySelector('.t').innerHTML = '<div class="small muted">' + CART.length + ' รายการ' + cartTag() + '</div><b>฿' + baht(cartT().total) + '</b>'
   }
   function pushCart(code, qty, price) {
@@ -1006,7 +1022,7 @@ window.APP_CONFIG = {
     const b = { no: nextNo(), date: today(), time: hm(now), ts: now.getTime(), user: SESSION.user, pay: 'transfer', items: CART.map((x) => ({ code: x.code, name: x.name, pack: x.pack, qty: x.qty, price: x.price })), sub: t.sub, emp: EMPON, disc: t.disc, total: t.total, void: false, synced: DEMO, slip: '' }
     if (!EMPON && DISC && t.disc > 0) { b.dk = DISC.k; b.dv = DISC.v; b.dl = dscText(DISC) }
     BILLS.push(b); saveBills()
-    CART = []; EMPON = false; DISC = null; Q = ''
+    CART = []; EMPON = false; DISC = null; Q = ''; saveCart()
     renderSell(); pushBills()
     showReceipt(b, true)
   }
@@ -1426,7 +1442,7 @@ window.APP_CONFIG = {
     const bl = t.closest('[data-bill]'); if (bl) { const b = findBill(bl.dataset.bill); if (b) showReceipt(b, false); return }
     const a = t.closest('[data-a]'); if (!a) return
     const act = a.dataset.a
-    if (act === 'logout') { const out = () => { closeScanner(); SESSION = null; ls.set(K.session, null); CART = []; EMPON = false; DISC = null; render() }; if (!CART.length) out(); else modal('<div class="m-title">ออกจากระบบ?</div><div>มีสินค้าค้างในบิล ' + CART.length + ' รายการ จะถูกล้าง</div><div class="m-actions"><button type="button" class="btn" data-m="x">กลับ</button><button type="button" class="btn btn-danger" data-m="ok">ออกเลย</button></div>', (m) => { if (m === 'ok') out(); return true }) }
+    if (act === 'logout') { const out = () => { closeScanner(); saveCartClear(); SESSION = null; ls.set(K.session, null); CART = []; EMPON = false; DISC = null; render() }; if (!CART.length) out(); else modal('<div class="m-title">ออกจากระบบ?</div><div>มีสินค้าค้างในบิล ' + CART.length + ' รายการ จะถูกล้าง</div><div class="m-actions"><button type="button" class="btn" data-m="x">กลับ</button><button type="button" class="btn btn-danger" data-m="ok">ออกเลย</button></div>', (m) => { if (m === 'ok') out(); return true }) }
     else if (act === 'show-cart') $('#sell').classList.add('show-cart')
     else if (act === 'hide-cart') $('#sell').classList.remove('show-cart')
     else if (act === 'clear-cart') modal('<div class="m-title">ล้างบิลนี้?</div><div>สินค้า ' + CART.length + ' รายการจะถูกล้างออก</div><div class="m-actions"><button type="button" class="btn" data-m="x">กลับ</button><button type="button" class="btn btn-danger" data-m="ok">ล้างบิล</button></div>', (m) => { if (m === 'ok') { CART = []; EMPON = false; redrawCart() } return true })
