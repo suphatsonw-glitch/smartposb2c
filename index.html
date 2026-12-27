@@ -2587,8 +2587,8 @@ window.APP_CONFIG = {
       '<div id="pv"></div></div>' +
       '<div class="card"><h3>💲 ราคาปัจจุบัน (' + codes.length + ' รหัส)</h3><div class="small muted" style="margin-bottom:8px">อัปเดตล่าสุด ' + esc(PRICES.at || '-') + (PRICES.by ? ' โดย ' + esc(PRICES.by) : '') + '</div>' +
       '<input class="in" id="pq" placeholder="ค้นหารหัส / ชื่อ" value="' + esc(PQ) + '" style="margin-bottom:8px">' +
-      '<div class="tbl-wrap"><table class="t"><thead><tr><th><input type="checkbox" id="stk-all" title="เลือกทั้งหมดที่แสดง"' + (L.length && L.every((c) => STK.has(c)) ? ' checked' : '') + '></th><th>รหัส</th><th>ชื่อสินค้า</th><th>หน่วย (แพค)</th><th>ราคา / แพค</th></tr></thead><tbody>' + L.slice(0, 300).map((c) => '<tr><td class="c"><input type="checkbox" data-stk="' + esc(c) + '"' + (STK.has(c) ? ' checked' : '') + '></td><td class="c">' + esc(c) + '</td><td>' + esc(nameOf(c)) + '</td><td class="c">' + esc(packOf(c)) + '</td><td class="n"><b>' + baht(PRICES.map[c].p) + '</b>' + (PRICES.map[c].k ? '<br><span class="small muted">฿' + baht(PRICES.map[c].k) + '/กก.</span>' : '') + '</td></tr>').join('') + '</tbody></table></div>' +
-      '<div class="row" style="margin-top:10px"><button type="button" class="btn btn-secondary" data-a="print-price">🖨️ ใบรายการราคา / 📗 Excel</button><button type="button" class="btn btn-primary" id="stk-btn" data-a="stk-print">🏷️ พิมพ์สติ๊กเกอร์ราคา (' + STK.size + ')</button></div><div class="small muted" style="margin-top:6px">ติ๊กสินค้าที่ต้องการในตารางด้านบน แล้วกด "พิมพ์สติ๊กเกอร์ราคา" — สติ๊กเกอร์ 5×2 ซม. บนแผ่น 10×14 ซม. (QR = รหัสสินค้า · ราคา/แพค · น้ำหนักแพค)</div></div></div>'
+      '<div class="tbl-wrap"><table class="t"><thead><tr><th>รหัส</th><th>ชื่อสินค้า</th><th>หน่วย (แพค)</th><th>ราคา / แพค</th></tr></thead><tbody>' + L.slice(0, 300).map((c) => '<tr><td class="c">' + esc(c) + '</td><td>' + esc(nameOf(c)) + '</td><td class="c">' + esc(packOf(c)) + '</td><td class="n"><b>' + baht(PRICES.map[c].p) + '</b>' + (PRICES.map[c].k ? '<br><span class="small muted">฿' + baht(PRICES.map[c].k) + '/กก.</span>' : '') + '</td></tr>').join('') + '</tbody></table></div>' +
+      '<div class="row" style="margin-top:10px"><button type="button" class="btn btn-secondary" data-a="print-price">🖨️ ใบรายการราคา / 📗 Excel</button><button type="button" class="btn btn-primary" data-a="stk-print">🏷️ พิมพ์สติ๊กเกอร์ราคา</button></div><div class="small muted" style="margin-top:6px">เลือกสินค้าที่ต้องการ (ค้นหาได้ · เห็นเฉพาะรหัสที่มีราคา) แล้วพิมพ์สติ๊กเกอร์ 5×2 ซม. บนแผ่น 10×14 ซม.</div></div></div></div>'
     if (DRAFT) drawDraft()
   }
   function drawDraft() {
@@ -2657,24 +2657,67 @@ window.APP_CONFIG = {
     setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print() } catch (e) { toast('สั่งพิมพ์ไม่ได้: ' + e.message, 'err') } setTimeout(() => fr.remove(), 60000) }, 400)
   }
   function printStickers() {
-    const codes = Object.keys(PRICES.map).filter((c) => PRODUCTS[c] && STK.has(c) && Number(PRICES.map[c].p) > 0).sort()
-    if (!codes.length) { toast('ติ๊กเลือกสินค้าในตารางก่อน', 'err'); return }
+    const priced = () => Object.keys(PRICES.map).filter((c) => PRODUCTS[c] && Number(PRICES.map[c].p) > 0).sort()
+    const all = priced(), hidden = Object.keys(PRODUCTS).length - all.length
+    STK.forEach((c) => { if (all.indexOf(c) < 0) STK.delete(c) })
     const o = Object.assign({ per: 12, ox: 0, oy: 0, guide: true }, ls.get('pos_stk', {}) || {})
-    const info = (per) => codes.length + ' รายการ → ' + Math.ceil(codes.length / per) + ' แผ่น'
+    const LIM = 120, CAT = new Set()
+    const catOf = (c) => { const m = /^FG(\d{2})/i.exec(c); return m ? m[1] : 'อื่นๆ' }
+    const cats = {}; all.forEach((c) => { const k = catOf(c); cats[k] = (cats[k] || 0) + 1 })
+    const match = (c, q) => !q || q.split(/\s+/).every((w) => c.toLowerCase().indexOf(w) >= 0 || nameOf(c).toLowerCase().indexOf(w) >= 0 || packOf(c).toLowerCase().indexOf(w) >= 0)
     modal('<div class="m-title">🏷️ พิมพ์สติ๊กเกอร์ราคา</div>' +
-      '<div class="small muted" style="margin-bottom:8px">สติ๊กเกอร์ 5×2 ซม. · แผ่น 10×14 ซม. · ราคาตามฐานราคาปัจจุบัน (อัปเดต ' + esc(PRICES.at || '-') + ')</div>' +
-      '<label class="f">จำนวนต่อแผ่น</label>' +
-      '<label style="display:block;margin:4px 0"><input type="radio" name="stk-per" value="12"' + (o.per === 12 ? ' checked' : '') + '> 12 ดวง (เว้นบน-ล่างด้านละ 1 ซม.) <span class="muted small" id="stk-i12">' + info(12) + '</span></label>' +
-      '<label style="display:block;margin:4px 0"><input type="radio" name="stk-per" value="14"' + (o.per === 14 ? ' checked' : '') + '> 14 ดวง (เต็มแผ่น) <span class="muted small" id="stk-i14">' + info(14) + '</span></label>' +
-      '<label class="f" style="margin-top:8px">ขยับตำแหน่ง (มม.) · ค่าลบ = ซ้าย/ขึ้น</label>' +
-      '<div style="display:flex;gap:10px"><label>ขวา <input class="in" id="stk-ox" type="number" step="0.5" value="' + o.ox + '" style="width:80px;display:inline-block"></label><label>ลง <input class="in" id="stk-oy" type="number" step="0.5" value="' + o.oy + '" style="width:80px;display:inline-block"></label></div>' +
-      '<label style="display:block;margin-top:10px"><input type="checkbox" id="stk-guide"' + (o.guide ? ' checked' : '') + '> พิมพ์เส้นกรอบรอบสติ๊กเกอร์ทุกดวง (ไว้ตัดตามเส้น)</label>' +
-      '<div class="small muted" style="margin-top:8px">ในหน้าต่างพิมพ์: กระดาษ 100×140 มม. · ระยะขอบ = ไม่มี · มาตราส่วน 100%</div>' +
-      '<div class="m-actions"><button type="button" class="btn" data-m="x">ยกเลิก</button><button type="button" class="btn btn-primary" data-m="go">🖨️ พิมพ์</button></div>',
+      '<div class="small muted" style="margin-bottom:6px">สติ๊กเกอร์ 5×2 ซม. · แผ่น 10×14 ซม. · ราคาตามฐานราคาปัจจุบัน (อัปเดต ' + esc(PRICES.at || '-') + ')</div>' +
+      '<input class="in" id="sk-q" placeholder="🔍 ค้นหารหัส / ชื่อสินค้า / น้ำหนัก" autocomplete="off">' +
+      '<div class="small muted" style="margin:8px 0 4px">หมวด (2 หลักหลัง FG) — แตะเพื่อกรอง เลือกได้หลายหมวด</div><div id="sk-cats" style="display:flex;gap:6px;flex-wrap:wrap;max-height:84px;overflow:auto;margin-bottom:4px"></div>' +
+      '<div class="small muted" style="margin:6px 0" id="sk-info"></div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><button type="button" class="btn btn-secondary" data-m="all">เลือกทั้งหมดที่เห็น</button><button type="button" class="btn btn-secondary" data-m="none">ล้างที่เลือก</button><button type="button" class="btn btn-secondary" data-m="paste">📋 วางรหัสหลายตัว</button><label style="align-self:center;font-size:13px"><input type="checkbox" id="sk-only"> เฉพาะที่เลือก</label></div>' +
+      '<div id="sk-paste" hidden style="margin-bottom:6px"><textarea class="in" id="sk-pt" rows="3" placeholder="วางรหัสสินค้า คั่นด้วยเว้นวรรค / ขึ้นบรรทัดใหม่ / จุลภาค เช่น FG01002 FG01003"></textarea><button type="button" class="btn btn-secondary" data-m="padd" style="margin-top:4px">เพิ่มรหัสที่วาง</button></div>' +
+      '<div id="sk-list" style="max-height:34vh;overflow:auto;border:1px solid var(--border2,#ddd);border-radius:8px"></div>' +
+      '<label class="f" style="margin-top:10px">จำนวนต่อแผ่น</label>' +
+      '<label style="display:block;margin:3px 0"><input type="radio" name="stk-per" value="12"' + (o.per === 12 ? ' checked' : '') + '> 12 ดวง (เว้นบน-ล่างด้านละ 1 ซม.) <span class="muted small" id="sk-i12"></span></label>' +
+      '<label style="display:block;margin:3px 0"><input type="radio" name="stk-per" value="14"' + (o.per === 14 ? ' checked' : '') + '> 14 ดวง (เต็มแผ่น) <span class="muted small" id="sk-i14"></span></label>' +
+      '<div style="display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap"><span class="small muted">ขยับตำแหน่ง (มม.)</span><label>ขวา <input class="in" id="stk-ox" type="number" step="0.5" value="' + o.ox + '" style="width:72px;display:inline-block"></label><label>ลง <input class="in" id="stk-oy" type="number" step="0.5" value="' + o.oy + '" style="width:72px;display:inline-block"></label></div>' +
+      '<label style="display:block;margin-top:8px"><input type="checkbox" id="stk-guide"' + (o.guide ? ' checked' : '') + '> พิมพ์เส้นกรอบรอบสติ๊กเกอร์ทุกดวง (ไว้ตัดตามเส้น)</label>' +
+      '<div class="small muted" style="margin-top:6px">ในหน้าต่างพิมพ์: กระดาษ 100×140 มม. · ระยะขอบ = ไม่มี · มาตราส่วน 100%</div>' +
+      '<div class="m-actions"><button type="button" class="btn" data-m="x">ปิด</button><button type="button" class="btn btn-primary" data-m="go" id="sk-go">🖨️ พิมพ์</button></div>',
     (m, sh) => {
+      if (m === 'all') { all.filter((c) => (!CAT.size || CAT.has(catOf(c))) && match(c, sh.querySelector('#sk-q').value.trim().toLowerCase())).forEach((c) => STK.add(c)); sh._draw(); return false }
+      if (m === 'none') { STK.clear(); sh._draw(); return false }
+      if (m === 'paste') { const b = sh.querySelector('#sk-paste'); b.hidden = !b.hidden; return false }
+      if (m === 'padd') {
+        const found = (sh.querySelector('#sk-pt').value.toUpperCase().match(/FG\d{4,6}/g) || []), ok = [], bad = []
+        found.forEach((c) => { if (all.indexOf(c) >= 0) { STK.add(c); ok.push(c) } else bad.push(c) })
+        sh._draw(); toast('เพิ่ม ' + ok.length + ' รหัส' + (bad.length ? ' · ไม่มีราคา/ไม่พบ ' + bad.length + ' รหัส: ' + bad.slice(0, 6).join(', ') + (bad.length > 6 ? '…' : '') : ''), bad.length ? 'err' : null, 4000)
+        if (!bad.length) sh.querySelector('#sk-pt').value = ''
+        return false
+      }
       if (m !== 'go') return true
+      const codes = all.filter((c) => STK.has(c))
+      if (!codes.length) { toast('ติ๊กเลือกสินค้าก่อน', 'err'); return false }
       const v = { per: Number((sh.querySelector('input[name=stk-per]:checked') || {}).value) === 14 ? 14 : 12, ox: Number(sh.querySelector('#stk-ox').value) || 0, oy: Number(sh.querySelector('#stk-oy').value) || 0, guide: sh.querySelector('#stk-guide').checked }
-      ls.set('pos_stk', v); stkPrintNow(codes, v); return true
+      ls.set('pos_stk', v); stkPrintNow(codes, v); return false
+    },
+    (sh) => {
+      sh._draw = () => {
+        const q = sh.querySelector('#sk-q').value.trim().toLowerCase(), only = sh.querySelector('#sk-only').checked
+        const L = all.filter((c) => (!CAT.size || CAT.has(catOf(c))) && match(c, q) && (!only || STK.has(c)))
+        sh.querySelector('#sk-list').innerHTML = L.length ? L.slice(0, LIM).map((c) => '<label style="display:flex;gap:8px;align-items:center;padding:6px 8px;border-bottom:1px solid #eee;cursor:pointer"><input type="checkbox" data-sk="' + esc(c) + '"' + (STK.has(c) ? ' checked' : '') + '><b style="min-width:70px">' + esc(c) + '</b><span style="flex:1;min-width:0">' + esc(nameOf(c)) + ' <span class="muted small">' + esc(packOf(c)) + '</span></span><b>฿' + esc(stkPrice(PRICES.map[c].p)) + '</b></label>').join('') + (L.length > LIM ? '<div class="small muted" style="padding:8px">แสดง ' + LIM + ' จาก ' + L.length + ' รายการ — พิมพ์ค้นหาเพื่อกรองเพิ่ม หรือกด "เลือกทั้งหมดที่เห็น"</div>' : '') : '<div class="small muted" style="padding:12px">ไม่พบสินค้า' + (q ? 'ที่ตรงกับ "' + esc(q) + '"' : '') + '</div>'
+        sh._found = L.length; sh._count()
+      }
+      sh._count = () => {
+        sh.querySelector('#sk-info').textContent = 'มีราคา ' + all.length + ' รหัส' + (hidden > 0 ? ' (ซ่อน ' + hidden + ' รหัสที่ยังไม่มีราคา)' : '') + ' · ค้นเจอ ' + sh._found + ' · เลือกแล้ว ' + STK.size + ' รายการ'
+        sh.querySelector('#sk-i12').textContent = STK.size ? '→ ' + Math.ceil(STK.size / 12) + ' แผ่น' : ''
+        sh.querySelector('#sk-i14').textContent = STK.size ? '→ ' + Math.ceil(STK.size / 14) + ' แผ่น' : ''
+        sh.querySelector('#sk-go').textContent = '🖨️ พิมพ์ (' + STK.size + ')'
+      }
+      sh.querySelector('#sk-q').addEventListener('input', sh._draw); sh.querySelector('#sk-only').addEventListener('change', sh._draw)
+      sh.querySelector('#sk-list').addEventListener('change', (e) => { const c = e.target.dataset && e.target.dataset.sk; if (!c) return; if (e.target.checked) STK.add(c); else STK.delete(c); sh._count() })
+      const drawCats = () => {
+        const chip = (k, label, on) => '<button type="button" data-cat="' + esc(k) + '" style="padding:4px 10px;border-radius:14px;border:1px solid ' + (on ? 'var(--df-green,#1f7a4d)' : '#ccc') + ';background:' + (on ? 'var(--df-green,#1f7a4d)' : '#fff') + ';color:' + (on ? '#fff' : '#333') + ';font:inherit;font-size:13px;cursor:pointer">' + esc(label) + '</button>'
+        sh.querySelector('#sk-cats').innerHTML = chip('', 'ทุกหมวด', !CAT.size) + Object.keys(cats).sort().map((k) => chip(k, (k === 'อื่นๆ' ? k : 'FG' + k) + ' · ' + cats[k], CAT.has(k))).join('')
+      }
+      sh.querySelector('#sk-cats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (!b) return; const k = b.dataset.cat; if (!k) CAT.clear(); else if (CAT.has(k)) CAT.delete(k); else CAT.add(k); drawCats(); sh._draw() })
+      drawCats(); sh._draw()
     })
   }
 
@@ -2789,8 +2832,6 @@ window.APP_CONFIG = {
     }
   })
   document.addEventListener('change', async (e) => {
-    if (e.target.id === 'stk-all') { const q = PQ.trim().toLowerCase(); Object.keys(PRICES.map).filter((c) => PRODUCTS[c] && (!q || c.toLowerCase().indexOf(q) >= 0 || nameOf(c).toLowerCase().indexOf(q) >= 0)).forEach((c) => { if (e.target.checked) STK.add(c); else STK.delete(c) }); renderPrice(); return }
-    if (e.target.dataset && e.target.dataset.stk) { if (e.target.checked) STK.add(e.target.dataset.stk); else STK.delete(e.target.dataset.stk); const b = $('#stk-btn'); if (b) b.textContent = '🏷️ พิมพ์สติ๊กเกอร์ราคา (' + STK.size + ')'; return }
     if (e.target.id === 'plist' && DRAFT) { DRAFT = rowsToPrices(DRAFT.rows, e.target.value); drawDraft(); return }
     if (e.target.id === 'pround' && DRAFT) { PROUND = e.target.value; try { localStorage.setItem('pos_round', PROUND) } catch (x) { /* */ } DRAFT = rowsToPrices(DRAFT.rows, DRAFT.list); drawDraft(); return }
     if (e.target.id === 'vd') { VIEWDATE = e.target.value || today(); REMOTE_AT = ''; renderBills() }
