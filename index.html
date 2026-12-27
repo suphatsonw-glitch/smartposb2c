@@ -2631,11 +2631,11 @@ window.APP_CONFIG = {
     '.grid{display:grid;grid-template-columns:50mm 50mm;grid-auto-rows:20mm;position:absolute}' +
     '.st{width:50mm;height:20mm;display:flex;align-items:center;gap:2.2mm;padding:0 2.4mm;overflow:hidden;background:#fff}' +
     '.guide .st{border-right:.25mm solid #000;border-bottom:.25mm solid #000}.guide .st:nth-child(-n+2){border-top:.25mm solid #000}.guide .st:nth-child(odd){border-left:.25mm solid #000}' +
-    '.qr{width:16mm;height:16mm;flex:none}.qr svg{width:100%;height:100%;display:block}' +
-    '.tx{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:.7mm;padding-top:.6mm}' +
-    '.cd{font:700 3mm/1 "DejaVu Sans Mono",Consolas,Menlo,monospace;color:#000;letter-spacing:.1mm}' +
-    '.pr{font:800 8mm/1 Arial,Helvetica,sans-serif;color:#000;letter-spacing:-.2mm;white-space:nowrap}.pr .b{font-size:4.4mm;font-weight:700;margin-right:.3mm;position:relative;top:-2.4mm}' +
-    '.un{font:600 2.7mm/1.1 Sarabun,Tahoma,"Noto Sans Thai",sans-serif;color:#000;white-space:nowrap;overflow:hidden}'
+    '.qr{width:15mm;height:15mm;flex:none}.qr svg{width:100%;height:100%;display:block}' +
+    '.tx{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:.3mm}' +
+    '.nm{height:7mm;display:flex;align-items:flex-end;font-family:Sarabun,Tahoma,"Noto Sans Thai",sans-serif;font-weight:600;color:#000}.nm span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3;padding:.3mm 0;word-break:break-word;max-width:100%}' +
+    '.pr{font:800 7.6mm/1 Arial,Helvetica,sans-serif;color:#000;letter-spacing:-.2mm;white-space:nowrap}.pr .b{font-size:4.1mm;font-weight:700;margin-right:.3mm;position:relative;top:-2.2mm}' +
+    '.bt{font:500 2.4mm/1.1 Sarabun,Tahoma,"Noto Sans Thai",sans-serif;color:#000;white-space:nowrap;overflow:hidden}.bt b{font:700 2.4mm/1 "DejaVu Sans Mono",Consolas,Menlo,monospace;letter-spacing:.05mm}.bt i{font-style:normal;margin:0 .8mm}'
   function stkQr(text) {
     const q = new QRLIB.QRCode(-1, QRLIB.EC.M); q.addData(text); q.make()
     const n = q.getModuleCount(), m = 2; let d = ''
@@ -2643,12 +2643,21 @@ window.APP_CONFIG = {
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + (n + 2 * m) + ' ' + (n + 2 * m) + '" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>'
   }
   const stkPrice = (p) => { const v = Number(p) || 0; return Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100) }
-  const stkHtml = (c) => '<div class="st"><div class="qr">' + stkQr(c) + '</div><div class="tx"><div class="cd">' + esc(c) + '</div><div class="pr"><span class="b">฿</span>' + esc(stkPrice(PRICES.map[c].p)) + '</div><div class="un">' + esc(packOf(c)) + '</div></div></div>'
+  // ชื่อบนสติ๊กเกอร์: ตัดน้ำหนัก/จำนวนต่อท้ายชื่อออก (เช่น "(125 g/pack)" "500 g" "14 KG") เหลือแต่ชื่อสินค้า
+  const stkName = (n) => { let t = String(n || '').trim(), p; do { p = t; t = t.replace(/\s*\([^()]*\d[^()]*\)\s*$/, '').replace(/\s*\(\s*(?:kg|g|pack|pce|pc|box)\.?\s*\)\s*$/i, '').replace(/\s+GI(?=\s|$)/g, '').replace(/\s*ขวด[\u0E00-\u0E7F]*\s*$/, '').replace(/\s*\d+(?:\.\d+)?\s*(?:กรัม|กก\.?|g|kg|ml)(?![A-Za-z])\.?/gi, '').replace(/\s*(?:ขนาด\s*)*\d+(?:\.\d+)?(?:\s*[-x×]\s*\d+(?:\.\d+)?)?\s*(?:g|kg|กรัม|กก|ml|l|pcs?|pce|ชิ้น|ฟอง)(?![A-Za-z])\.?(?:\/\w+)?\s*$/i, '').trim() } while (t !== p && t); return t || String(n || '').trim() }
+  // ชื่อภาษาอังกฤษอย่างเดียว: ใช้ส่วนอังกฤษท้ายชื่อ · ชื่อที่ไม่มีภาษาอังกฤษ (หรือผสมแบบอื่น) คงเดิม
+  const stkTh = (n) => { if (!/[\u0E00-\u0E7F]/.test(n)) return n; const t = n.replace(/[\s\-–:(]*[A-Za-z][A-Za-z0-9\s'&.:,#\/\-]*\)?/g, ' ').replace(/\(\s*\)/g, '').replace(/\s*[-–:,]\s*$/g, '').replace(/\s+/g, ' ').trim(); return /[\u0E00-\u0E7F]/.test(t) ? t : n }
+  const stkEn = (n) => { if (!/[\u0E00-\u0E7F]/.test(n)) return n; let t = (/[^\u0E00-\u0E7F]*$/.exec(n) || [''])[0].replace(/^[\s\-–:,.)]+/, '').trim(); if (/^\(.*\)$/.test(t) && t.indexOf('(', 1) < 0) t = t.slice(1, -1).trim(); t = t.replace(/^[\d\s)]+/, '').replace(/^[A-Za-z]\s+(?=[A-Za-z]{2})/, ''); return (t.match(/[A-Za-z]/g) || []).length >= 3 ? t : n }
+  let stkCx = null
+  const stkFit = (t) => { stkCx = stkCx || document.createElement('canvas').getContext('2d'); stkCx.font = '600 100px Sarabun,Tahoma,"Noto Sans Thai",sans-serif'; const em = Math.max(0.1, stkCx.measureText(t).width / 100), W = 28 * 0.96; if (em * 2.1 <= W) return Math.round(Math.min(3, W / em) * 100) / 100; return Math.round(Math.max(1.9, Math.min(2.3, 2 * W * 0.88 / em)) * 100) / 100 }
+  const STK_KEEP = /(ออร์แกนิค|ออริจินัล|ทรัฟเฟิล|พรีมาโกลด์|เบอรี่|ปิ่นเกษตร|ไตรทิพย์)/
+  const stkWrap = (t) => { if (typeof Intl === 'undefined' || !Intl.Segmenter) return esc(t); const sg = new Intl.Segmenter('th', { granularity: 'word' }), ch = (x) => esc([...x].join('\u2060')) + '<wbr>'; return t.split(STK_KEEP).map((p, i) => i % 2 ? ch(p) : [...sg.segment(p)].map((x) => x.isWordLike ? ch(x.segment) : esc(x.segment)).join('')).join('') }
+  const stkHtml = (c, o) => { const nm0 = stkName(nameOf(c)), nm = (o && o.nm === 'en') ? stkEn(nm0) : (o && o.nm === 'th') ? stkTh(nm0) : nm0; return '<div class="st"><div class="qr">' + stkQr(c) + '</div><div class="tx"><div class="nm"><span style="font-size:' + stkFit(nm) + 'mm">' + stkWrap(nm) + '</span></div><div class="pr"><span class="b">฿</span>' + esc(stkPrice(PRICES.map[c].p)) + '</div><div class="bt"><b>' + esc(c) + '</b>' + (packOf(c) ? '<i>·</i>' + esc(packOf(c)) : '') + '</div></div></div>' }
   function stkDoc(codes, o) {
     const per = o.per === 14 ? 14 : 12, pages = []
     for (let i = 0; i < codes.length; i += per) pages.push(codes.slice(i, i + per))
-    return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>สติ๊กเกอร์ราคา</title><style>' + STK_CSS + '</style></head><body>' +
-      pages.map((pg) => '<div class="page' + (o.guide ? ' guide' : '') + '"><div class="grid" style="top:' + ((per === 12 ? 10 : 0) + o.oy) + 'mm;left:' + o.ox + 'mm">' + pg.map(stkHtml).join('') + '</div></div>').join('') + '</body></html>'
+    return '<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>สติ๊กเกอร์ราคา</title><style>' + STK_CSS + '</style></head><body>' +
+      pages.map((pg) => '<div class="page' + (o.guide ? ' guide' : '') + '"><div class="grid" style="top:' + ((per === 12 ? 10 : 0) + o.oy) + 'mm;left:' + o.ox + 'mm">' + pg.map((c) => stkHtml(c, o)).join('') + '</div></div>').join('') + '</body></html>'
   }
   function stkPrintNow(codes, o) {
     const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
@@ -2660,7 +2669,7 @@ window.APP_CONFIG = {
     const priced = () => Object.keys(PRICES.map).filter((c) => PRODUCTS[c] && Number(PRICES.map[c].p) > 0).sort()
     const all = priced(), hidden = Object.keys(PRODUCTS).length - all.length
     STK.forEach((c) => { if (all.indexOf(c) < 0) STK.delete(c) })
-    const o = Object.assign({ per: 12, ox: 0, oy: 0, guide: true }, ls.get('pos_stk', {}) || {})
+    const o = Object.assign({ per: 12, ox: 0, oy: 0, guide: true, nm: 'both' }, ls.get('pos_stk', {}) || {})
     const LIM = 120, CAT = new Set()
     const catOf = (c) => { const m = /^FG(\d{2})/i.exec(c); return m ? m[1] : 'อื่นๆ' }
     const cats = {}; all.forEach((c) => { const k = catOf(c); cats[k] = (cats[k] || 0) + 1 })
@@ -2673,6 +2682,10 @@ window.APP_CONFIG = {
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><button type="button" class="btn btn-secondary" data-m="all">เลือกทั้งหมดที่เห็น</button><button type="button" class="btn btn-secondary" data-m="none">ล้างที่เลือก</button><button type="button" class="btn btn-secondary" data-m="paste">📋 วางรหัสหลายตัว</button><label style="align-self:center;font-size:13px"><input type="checkbox" id="sk-only"> เฉพาะที่เลือก</label></div>' +
       '<div id="sk-paste" hidden style="margin-bottom:6px"><textarea class="in" id="sk-pt" rows="3" placeholder="วางรหัสสินค้า คั่นด้วยเว้นวรรค / ขึ้นบรรทัดใหม่ / จุลภาค เช่น FG01002 FG01003"></textarea><button type="button" class="btn btn-secondary" data-m="padd" style="margin-top:4px">เพิ่มรหัสที่วาง</button></div>' +
       '<div id="sk-list" style="max-height:34vh;overflow:auto;border:1px solid var(--border2,#ddd);border-radius:8px"></div>' +
+      '<label class="f" style="margin-top:10px">ชื่อบนสติ๊กเกอร์</label>' +
+      '<label style="display:block;margin:3px 0"><input type="radio" name="stk-nm" value="both"' + (o.nm !== 'en' && o.nm !== 'th' ? ' checked' : '') + '> ไทย + อังกฤษ (ตามชื่อในฐานสินค้า)</label>' +
+      '<label style="display:block;margin:3px 0"><input type="radio" name="stk-nm" value="th"' + (o.nm === 'th' ? ' checked' : '') + '> ภาษาไทยอย่างเดียว <span class="muted small">(รหัสที่ไม่มีชื่อไทยใช้ชื่ออังกฤษแทน)</span></label>' +
+      '<label style="display:block;margin:3px 0"><input type="radio" name="stk-nm" value="en"' + (o.nm === 'en' ? ' checked' : '') + '> ภาษาอังกฤษอย่างเดียว <span class="muted small">(ตัวใหญ่ขึ้น · รหัสที่ไม่มีชื่ออังกฤษใช้ชื่อไทยแทน)</span></label>' +
       '<label class="f" style="margin-top:10px">จำนวนต่อแผ่น</label>' +
       '<label style="display:block;margin:3px 0"><input type="radio" name="stk-per" value="12"' + (o.per === 12 ? ' checked' : '') + '> 12 ดวง (เว้นบน-ล่างด้านละ 1 ซม.) <span class="muted small" id="sk-i12"></span></label>' +
       '<label style="display:block;margin:3px 0"><input type="radio" name="stk-per" value="14"' + (o.per === 14 ? ' checked' : '') + '> 14 ดวง (เต็มแผ่น) <span class="muted small" id="sk-i14"></span></label>' +
@@ -2694,7 +2707,7 @@ window.APP_CONFIG = {
       if (m !== 'go') return true
       const codes = all.filter((c) => STK.has(c))
       if (!codes.length) { toast('ติ๊กเลือกสินค้าก่อน', 'err'); return false }
-      const v = { per: Number((sh.querySelector('input[name=stk-per]:checked') || {}).value) === 14 ? 14 : 12, ox: Number(sh.querySelector('#stk-ox').value) || 0, oy: Number(sh.querySelector('#stk-oy').value) || 0, guide: sh.querySelector('#stk-guide').checked }
+      const v = { per: Number((sh.querySelector('input[name=stk-per]:checked') || {}).value) === 14 ? 14 : 12, ox: Number(sh.querySelector('#stk-ox').value) || 0, oy: Number(sh.querySelector('#stk-oy').value) || 0, guide: sh.querySelector('#stk-guide').checked, nm: ['en', 'th'].indexOf((sh.querySelector('input[name=stk-nm]:checked') || {}).value) >= 0 ? sh.querySelector('input[name=stk-nm]:checked').value : 'both' }
       ls.set('pos_stk', v); stkPrintNow(codes, v); return false
     },
     (sh) => {
